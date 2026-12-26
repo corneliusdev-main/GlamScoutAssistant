@@ -2,6 +2,7 @@
 
   .venv/bin/python -m evals.run --check                  free: are the questions fair?
   .venv/bin/python -m evals.run claude-haiku-5-5          about 3 cents
+  .venv/bin/python -m evals.run claude-sonnet-5-6 --new   only the 10 newer questions
 """
 
 import json
@@ -14,7 +15,7 @@ import anthropic
 
 from app import assistant
 from app.catalog import fetch_catalog
-from evals.questions import QUESTIONS
+from evals.questions import NEW_QUESTIONS, QUESTIONS
 from evals.score import example_answers, find_problems
 
 RESULTS = pathlib.Path(__file__).parent / "results"
@@ -65,7 +66,7 @@ def try_question(question, model, catalog, client):
 
 
 def check_questions(catalog):
-    for number, question in enumerate(QUESTIONS, 1):
+    for number, question in enumerate(QUESTIONS + NEW_QUESTIONS, 1):
         if question["cards"] == "some":
             examples = example_answers(question, catalog)
             mark = "ok " if examples else "BAD"
@@ -77,14 +78,15 @@ def main():
     if sys.argv[1:] == ["--check"]:
         return check_questions(catalog)
     model = sys.argv[1]
+    questions, name = (NEW_QUESTIONS, f"{model}-new") if "--new" in sys.argv else (QUESTIONS, model)
     client = anthropic.Anthropic(timeout=60, max_retries=3)
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        results = list(pool.map(lambda q: try_question(q, model, catalog, client), QUESTIONS))
+        results = list(pool.map(lambda q: try_question(q, model, catalog, client), questions))
 
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{model}.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    (RESULTS / f"{name}.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
     seconds = sorted(r["seconds"] for r in results)
-    print(f"{model}: {sum(r['pass'] for r in results)}/{len(results)} passed, "
+    print(f"{name}: {sum(r['pass'] for r in results)}/{len(results)} passed, "
           f"${sum(r['cost'] for r in results):.3f} total, typical {seconds[len(seconds) // 2]}s, slowest {seconds[-1]}s")
     for number, result in enumerate(results, 1):
         if not result["pass"]:

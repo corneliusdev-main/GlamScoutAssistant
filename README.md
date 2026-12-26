@@ -21,8 +21,10 @@ question ──> FastAPI ──> Claude ──"run search_packs"──> our Pyth
   Titles, prices and dates come from the database, so it can't make them up on a card.
 - **Made-up picks are dropped.** A pack nobody has seen at that store never becomes a card.
 - **No stock promises.** A reply that claims "in stock", or a price we don't have, is replaced.
+- **Adults only, through our site only.** A question needs the 18+ answer, and online every
+  request needs a password that only glamscoutapp.com has.
 - **Read-only.** The three lookups can't change anything.
-- **Limits.** 10 questions an hour per visitor, 200 a day in total, 6 steps per question.
+- **Limits.** 10 questions an hour per visitor, 50 a day in total, 6 steps per question.
 
 ## Read the code in this order
 
@@ -69,12 +71,16 @@ questions) are scored by plain rules against the live shelf data.
 Measured December 26, 2026. The fix: `search_packs` now returns where each pack was
 seen, so Claude stopped showing products without a store. The same 40 questions were
 used to find the problems and to check the fix, so expect slightly lower scores on
-new questions. Two small search fixes ("glue" no longer finds "glueless", and crochet
-packs named "Braid" count as braiding hair) came after these scores.
+new questions.
+
+To check that, I wrote 10 new questions after the assistant was finished and ran them
+once: Sonnet passed **10 of 10**. On the same day it scored 38 of 40 on the original
+set again, after small changes to the search and the instructions.
 
 ```bash
 .venv/bin/python -m evals.run --check            # free: can every question be answered?
 .venv/bin/python -m evals.run claude-haiku-5-5   # costs about 2 cents
+.venv/bin/python -m evals.run claude-sonnet-5-6 --new   # the 10 newer questions, about 11 cents
 ```
 
 ## Test it

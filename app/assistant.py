@@ -49,6 +49,9 @@ pick, or the shopper won't see it. Copy the short codes from the lookups, like "
 "s3", never names. Give a pack and a store together, so the card can show the price and date. \
 Use null only for a question about stores, where there is no pack.
 - If the shopper has a budget, only pick stores with a price at or under it.
+- Each question stands alone: you can't see earlier ones, and the shopper can't reply to you. \
+If a city, length or color would help, suggest asking again with everything in one question.
+- You are an AI assistant. If someone asks, say so.
 - Never suggest medicine or a treatment for a health problem. Send them to a doctor or pharmacist.
 - If nothing fits, say so honestly and leave picks empty.
 - If the question isn't about hair, beauty products or beauty supply stores, say what you \
@@ -197,7 +200,7 @@ def build_cards(catalog, picks):
         pack, store = catalog.packs.get(pick["pack"]), catalog.stores.get(pick["store"])
         if (pick["pack"] and not pack) or (pick["store"] and not store) or not (pack or store):
             continue
-        card = {"pack": None, "store": None, "price": None, "last_seen": None}
+        card = {"pack": None, "store": None, "price": None, "last_seen": None, "photo": None}
         if pack:
             card["pack"] = {"title": pack.title, "length": pack.length, "url": f"/p/{pack.id}"}
         if store:
@@ -207,6 +210,7 @@ def build_cards(catalog, picks):
             if not sighting:
                 continue   # we have no record of this pack at this store
             card["price"], card["last_seen"] = sighting.price, sighting.seen_on
+            card["photo"] = f"/photo/thumb/{sighting.photo}" if sighting.photo else None
         if card not in cards:
             cards.append(card)
     return cards[:MOST_CARDS]

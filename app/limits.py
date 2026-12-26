@@ -1,14 +1,14 @@
 """Keeps one visitor, or a busy day, from using up the AI budget.
 
 The counts live in memory, so they start over when the server restarts. The
-hard stop is the prepaid credit in the Claude Console, with auto-reload off.
+hard stop is the monthly spending limit in the Claude Console.
 """
 
 import threading
 import time
 
 PER_VISITOR_HOURLY = 10
-EVERYONE_DAILY = 200
+EVERYONE_DAILY = 50
 HOUR, DAY = 60 * 60, 24 * 60 * 60
 
 

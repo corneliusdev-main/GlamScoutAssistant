@@ -79,6 +79,7 @@ class Sighting:
     price: float | None
     seen_at: datetime
     colors: list
+    photo: str | None   # the end of the photo's web address
 
     @property
     def seen_on(self):
@@ -139,8 +140,16 @@ def build_catalog(product_rows, store_rows, sighting_rows):
         sightings.append(Sighting(
             pack=pack, store=store, price=None if price is None else float(price),
             seen_at=datetime.fromisoformat(row["last_seen_at"]), colors=colors,
+            photo=_photo_path(row.get("photo_url")),
         ))
     return Catalog(packs.values(), stores.values(), sightings)
+
+
+def _photo_path(url):
+    """The part after "/sighting-photos/". The website uses it to show a small copy."""
+    if not url or ".supabase.co/storage/v1/object/public/sighting-photos/" not in url:
+        return None
+    return url.split("/sighting-photos/")[1]
 
 
 def _plain_store_name(name, city):
@@ -171,7 +180,7 @@ def fetch_catalog():
         store_rows=_fetch_rows("stores?order=id&select=id,name,store_type,city,address_line,zip,lat,lng,"
                                "black_owned,female_owned"),
         sighting_rows=_fetch_rows("current_availability?status=eq.available&order=store_id,product_id"
-                                  "&select=product_id,store_id,price,last_seen_at,colors_seen"),
+                                  "&select=product_id,store_id,price,last_seen_at,colors_seen,photo_url"),
     )
 
 

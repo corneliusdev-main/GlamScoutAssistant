@@ -2,7 +2,9 @@
 Then open http://127.0.0.1:8000/docs to try every address in your browser.
 """
 
+import hmac
 import logging
+import os
 
 import anthropic
 import requests
@@ -17,12 +19,28 @@ from app.limits import Limits
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
 
+# Only glamscoutapp.com knows this password, so nobody can skip the site and use up
+# the AI budget. On your own Mac there's no password, and everything is open.
+SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
+ONLINE = "K_SERVICE" in os.environ   # Google Cloud Run always sets this one
+
 app = FastAPI(title="Ask Glam Scout")
 limits = Limits()
 
 
+@app.middleware("http")
+async def only_our_site(request: Request, call_next):
+    """Online, every address needs the password. If we forgot to set one, nothing opens."""
+    if ONLINE or SITE_PASSWORD:
+        sent = request.headers.get("x-site-password", "")
+        if not SITE_PASSWORD or not hmac.compare_digest(sent.encode(), SITE_PASSWORD.encode()):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+    return await call_next(request)
+
+
 class Question(BaseModel):
     question: str = Field(min_length=3, max_length=300, examples=["French curl braiding hair near Decatur under $10"])
+    adult: bool = Field(default=False, description="True once the shopper says they're 18 or older.")
 
 
 @app.exception_handler(requests.RequestException)
@@ -56,11 +74,15 @@ def stores(near: str | None = None, name: str | None = None, black_owned: bool =
 @app.post("/ask")
 def ask(body: Question, request: Request):
     """The AI part: Claude picks the lookups and writes a short answer."""
+    if not body.adult:
+        raise HTTPException(403, "The assistant is for people 18 and older.")
     client = anthropic.Anthropic(timeout=30, max_retries=1)
     if not (client.api_key or client.auth_token or client.credentials):
         raise HTTPException(503, "The assistant isn't switched on yet: no Claude sign-in or key.")
-    if not limits.allow(request.client.host):
-        raise HTTPException(429, "That's a lot of questions! Try again in an hour.")
+    # Online, every request comes from our site, so the site says which visitor it is.
+    visitor = request.headers.get("x-visitor") or request.client.host
+    if not limits.allow(visitor):
+        raise HTTPException(429, "The assistant needs a break. Try again later, or use the regular search.")
 
     catalog = current_catalog()
     try:

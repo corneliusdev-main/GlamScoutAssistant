@@ -15,9 +15,9 @@ def store(id, name, city, lat, lng, zip="", black_owned=False, kind="beauty_supp
             "address_line": "1 Test St", "store_type": kind, "black_owned": black_owned}
 
 
-def seen(product_id, store_id, price, day, colors=()):
+def seen(product_id, store_id, price, day, colors=(), photo=None):
     return {"product_id": product_id, "store_id": store_id, "price": price,
-            "last_seen_at": f"{day}T18:00:00+00:00", "colors_seen": list(colors)}
+            "last_seen_at": f"{day}T18:00:00+00:00", "colors_seen": list(colors), "photo_url": photo}
 
 
 @pytest.fixture
@@ -38,7 +38,8 @@ def catalog():
             store("tuc", "Tucker Beauty", "Tucker", 33.854, -84.217, "30084", kind="salon"),
         ],
         sighting_rows=[
-            seen("ruwa", "dec", 7.99, "2026-12-05", ["1b", "27"]),
+            seen("ruwa", "dec", 7.99, "2026-12-05", ["1b", "27"],
+                 "https://test.supabase.co/storage/v1/object/public/sighting-photos/a/b.jpg"),
             seen("ruwa", "mar", 5.99, "2026-12-01", ["1"]),
             seen("curl", "mar", 9.99, "2026-11-20", ["613"]),
             seen("edge", "tuc", None, "2026-12-03"),

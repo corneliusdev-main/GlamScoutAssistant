@@ -46,6 +46,7 @@ def test_runs_every_lookup_then_answers_from_our_data(catalog):
     assert answer["reply"] == "Ruwa was spotted in Decatur."
     card = answer["cards"][0]
     assert (card["store"]["name"], card["price"], card["last_seen"]) == ("Decatur Beauty", 7.99, "Dec 5")
+    assert card["photo"] == "/photo/thumb/a/b.jpg"
 
 
 def test_bad_tool_calls_go_back_as_errors(catalog):
