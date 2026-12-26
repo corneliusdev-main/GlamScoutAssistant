@@ -22,7 +22,7 @@ log = logging.getLogger("main")
 # Only glamscoutapp.com knows this password, so nobody can skip the site and use up
 # the AI budget. On your own Mac there's no password, and everything is open.
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
-ONLINE = "K_SERVICE" in os.environ   # Google Cloud Run always sets this one
+ONLINE = "RENDER" in os.environ or "K_SERVICE" in os.environ   # Render and Google Cloud Run set these
 
 app = FastAPI(title="Ask Glam Scout")
 limits = Limits()
@@ -51,6 +51,8 @@ def database_down(request: Request, error: requests.RequestException):
 
 @app.get("/health")
 def health():
+    """The website calls this when someone opens the Ask page: it wakes the server and loads the data."""
+    current_catalog()
     return {"ok": True}
 
 

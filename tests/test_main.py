@@ -69,6 +69,7 @@ def test_database_trouble_is_a_clear_503(web, monkeypatch):
         raise requests.ConnectionError
     monkeypatch.setattr(main, "current_catalog", broken)
     assert web.get("/lookups/stores").status_code == 503
+    assert web.get("/health").status_code == 503
 
 
 def test_limits_reset_with_time():

@@ -57,6 +57,12 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 Never put a key in the code or in git. To try another model, set `ASSISTANT_MODEL`
 (the default is `claude-sonnet-5-6`).
 
+## Put it online
+
+`render.yaml` runs it on Render's free plan. The key and the password live in Render's
+dashboard, never in this project. The free server sleeps after 15 quiet minutes and takes
+about a minute to wake, so the website calls `/health` when someone opens the Ask page.
+
 ## How good is it?
 
 40 questions I wrote the way shoppers type (typos, slang, Spanish, budgets and trick

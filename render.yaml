@@ -1,0 +1,15 @@
+# Tells Render (render.com) how to run the service on its free plan.
+services:
+  - type: web
+    name: glamscout-assistant
+    runtime: python
+    plan: free
+    region: ohio
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false            # typed into Render's dashboard, never kept in git
+      - key: SITE_PASSWORD
+        generateValue: true    # Render makes one up; the website needs the same value
