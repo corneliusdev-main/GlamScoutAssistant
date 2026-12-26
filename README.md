@@ -1,0 +1,86 @@
+# Ask Glam Scout
+
+A shopper asks a question in plain words, like *"French curl braiding hair near
+Decatur under $10"*, and gets back packs and stores that real people have spotted
+on shelves around Atlanta.
+
+Built with Python, FastAPI and the Claude API (tool use and structured outputs),
+on top of [Glam Scout](https://glamscoutapp.com)'s public shelf data.
+
+## How it works
+
+```
+question ──> FastAPI ──> Claude ──"run search_packs"──> our Python lookup
+                           ^                                   │
+                           └────────── the results ────────────┘
+                           │
+                           └──> short reply + picks ──> cards built from our data
+```
+
+- **Claude chooses, our code answers.** Claude picks which pack and store to show.
+  Titles, prices and dates come from the database, so it can't make them up on a card.
+- **Made-up picks are dropped.** A pack nobody has seen at that store never becomes a card.
+- **No stock promises.** A reply that claims "in stock", or a price we don't have, is replaced.
+- **Read-only.** The three lookups can't change anything.
+- **Limits.** 10 questions an hour per visitor, 200 a day in total, 6 steps per question.
+
+## Read the code in this order
+
+| File | What it teaches |
+|---|---|
+| `app/catalog.py` | Classes, dictionaries, calling a web API |
+| `app/lookups.py` | Functions, lists, sorting and filtering |
+| `app/search.py` | Text matching. The hardest file, so save it for last |
+| `app/assistant.py` | **The AI part:** the loop where Claude asks for tools |
+| `app/main.py` | FastAPI: turning functions into web addresses |
+| `app/limits.py` | A small class that counts questions |
+| `evals/score.py` | How to grade AI answers with plain rules |
+
+## Run it
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn app.main:app --reload
+```
+
+Open http://127.0.0.1:8000/docs and try the lookups. They're free and need no key.
+
+The `/ask` address calls Claude, which costs money. It needs a sign-in first:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+Never put a key in the code or in git. To try another model, set `ASSISTANT_MODEL`
+(the default is `claude-sonnet-5-6`).
+
+## How good is it?
+
+40 questions I wrote the way shoppers type (typos, slang, Spanish, budgets and trick
+questions) are scored by plain rules against the live shelf data.
+
+| Model | First version | After fixing the search lookup | Cost per question |
+|---|---|---|---|
+| Claude Opus 5.6 | 39 of 40 | not rerun | 2.9 cents |
+| Claude Sonnet 5.6 | 35 of 40 | **38 of 40** | 1.1 cents |
+| Claude Haiku 5.5 | 32 of 40 | 33 to 36 of 40 (4 runs) | under 0.1 cent |
+
+Measured December 26, 2026. The fix: `search_packs` now returns where each pack was
+seen, so Claude stopped showing products without a store. The same 40 questions were
+used to find the problems and to check the fix, so expect slightly lower scores on
+new questions. Two small search fixes ("glue" no longer finds "glueless", and crochet
+packs named "Braid" count as braiding hair) came after these scores.
+
+```bash
+.venv/bin/python -m evals.run --check            # free: can every question be answered?
+.venv/bin/python -m evals.run claude-haiku-5-5   # costs about 2 cents
+```
+
+## Test it
+
+```bash
+.venv/bin/python -m pytest
+```
+
+The tests use a tiny made-up catalog and a pretend Claude, so they're free and work offline.
