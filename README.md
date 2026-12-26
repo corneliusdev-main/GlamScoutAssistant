@@ -4,8 +4,13 @@ A shopper asks a question in plain words, like *"French curl braiding hair near
 Decatur under $10"*, and gets back packs and stores that real people have spotted
 on shelves around Atlanta.
 
+**Try it live: [glamscoutapp.com/ask](https://glamscoutapp.com/ask)** (18 and older; the
+first answer can take about a minute if the free server is asleep)
+
 Built with Python, FastAPI and the Claude API (tool use and structured outputs),
 on top of [Glam Scout](https://glamscoutapp.com)'s public shelf data.
+
+<img src="docs/screenshot.jpg" width="320" alt="The Ask page on a phone. The question is French curl braiding hair near Decatur under $10, and the answer shows packs with photos, stores, prices and the dates they were seen.">
 
 ## How it works
 
