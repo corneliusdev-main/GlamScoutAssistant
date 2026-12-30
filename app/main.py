@@ -56,7 +56,7 @@ def health():
     return {"ok": True}
 
 
-# The three lookups on their own. No AI, no cost: handy for checking the data.
+# The four lookups on their own. No AI, no cost: handy for checking the data.
 
 @app.get("/lookups/packs")
 def packs(words: str, near: str | None = None, max_price: float | None = None):
@@ -71,6 +71,11 @@ def pack_stores(pack: str, near: str | None = None):
 @app.get("/lookups/stores")
 def stores(near: str | None = None, name: str | None = None, black_owned: bool = False):
     return lookups.find_stores(current_catalog(), near, name, black_owned)
+
+
+@app.get("/lookups/history")
+def history(words: str | None = None, store: str | None = None, near: str | None = None):
+    return lookups.pack_history(current_catalog(), words, store, near)
 
 
 @app.post("/ask")

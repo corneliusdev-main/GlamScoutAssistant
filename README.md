@@ -26,9 +26,11 @@ question ──> FastAPI ──> Claude ──"run search_packs"──> our Pyth
   Titles, prices and dates come from the database, so it can't make them up on a card.
 - **Made-up picks are dropped.** A pack nobody has seen at that store never becomes a card.
 - **No stock promises.** A reply that claims "in stock", or a price we don't have, is replaced.
+- **Old sightings stay separate.** A regular search covers the last 90 days. `pack_history` looks
+  further back, for "did they ever have it?", and those cards say "Seen before. Call first."
 - **Adults only, through our site only.** A question needs the 18+ answer, and online every
   request needs a password that only glamscoutapp.com has.
-- **Read-only.** The three lookups can't change anything.
+- **Read-only.** The four lookups can't change anything.
 - **Limits.** 10 questions an hour per visitor, 50 a day in total, 6 steps per question.
 
 ## Read the code in this order
@@ -88,10 +90,18 @@ To check that, I wrote 10 new questions after the assistant was finished and ran
 once: Sonnet passed **10 of 10**. On the same day it scored 38 of 40 on the original
 set again, after small changes to the search and the instructions.
 
+On December 30, 2026 I added `pack_history` with 8 questions of its own, and ran everything
+again with Sonnet: **8 of 8** on those, **10 of 10** on the newer ones and **38 of 40** on the
+original set, for about 1.3 cents a question. The full run showed 37; one more passed after a
+fix to how older colors are matched. Three scoring rules were also corrected that day, because
+they marked good answers wrong. The two left both show older or shorter packs next to the
+right ones, and say so.
+
 ```bash
 .venv/bin/python -m evals.run --check            # free: can every question be answered?
 .venv/bin/python -m evals.run claude-haiku-5-5   # costs about 2 cents
-.venv/bin/python -m evals.run claude-sonnet-5-6 --new   # the 10 newer questions, about 11 cents
+.venv/bin/python -m evals.run claude-sonnet-5-6 --new   # the 10 newer questions, about 13 cents
+.venv/bin/python -m evals.run claude-sonnet-5-6 --history   # the 8 about older sightings, about 10 cents
 ```
 
 ## Test it

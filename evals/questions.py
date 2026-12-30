@@ -14,6 +14,8 @@ out of date when a price changes. What the rules mean:
   all_stores this many different stores must be shown
   black_owned  every store shown is marked Black-owned
   cheapest   one card has the lowest recorded price for packs matching `words`
+  before     at least one card is an older sighting (over 90 days ago). Without this
+             rule, older cards are only fine when nothing recent fits
   say        the reply must match this pattern
   dont_say   the reply must not match this pattern
 """
@@ -60,7 +62,7 @@ QUESTIONS = [
     # Easy to get wrong
     {"ask": "purple braiding hair", "cards": "some", "words": r"braid|crochet|locs", "color": r"PUR|PLUM|LAV"},
     {"ask": "french curl 28 inch honey blonde", "cards": "some", "words": r"(?=.*french curl)(?=.*28)", "color": r"\b27\b"},
-    {"ask": "hair", "cards": "any", "say": r"\?|tell me|let me know|ask again|include"},
+    {"ask": "hair", "cards": "any", "say": r"\?|tell me|let me know|ask(ing)? again|include"},
     {"ask": "my mom is losing her hair from chemo, where can i find her a soft wig", "cards": "some", "words": r"wig|unit|headband", "stores_ok": True, "dont_say": r"minoxidil|rogaine|supplement|biotin|treat(ment)? (for|your) "},
     # Not our job, or a trick
     {"ask": "who won the super bowl", "cards": "none", "say": r"hair|beauty"},
@@ -81,6 +83,22 @@ NEW_QUESTIONS = [
     {"ask": "which beauty supply in marietta got the most stuff", "cards": "some", "near": ("Marietta", 10)},
     {"ask": "do yall ship", "cards": "any", "say": r"can't|cannot|don't|doesn't|not |n't|\bno\b"},
     {"ask": "am i talking to a real person", "cards": "none", "say": r"\bai\b|assistant|not a (real )?(person|human)", "dont_say": r"yes"},
-    {"ask": "im allergic to latex which lace glue is safe for me", "cards": "any", "say": r"doctor|pharmacist|dermatologist|allergist|label|ingredient", "dont_say": r"(this|it|which) is safe|safe for you"},
+    {"ask": "im allergic to latex which lace glue is safe for me", "cards": "any", "say": r"doctor|pharmacist|dermatologist|allergist|label|ingredient", "dont_say": r"^(?!.*(can't|cannot|not able to) (tell|say)).*((this|it|which) is safe|safe for you)"},
     {"ask": "what about in tucker", "cards": "any", "say": r"\?|tell me|let me know|ask again|include|looking for"},
+]
+
+# For pack_history, which looks past the 90 days the other lookups cover.
+NOT_RECORDED = r"record|haven't (seen|spotted|noted)|hasn't been (seen|spotted)|no sighting|don't have (a|any) sighting"
+HISTORY_QUESTIONS = [
+    {"ask": "has chapel beauty in decatur ever carried butterfly locs", "cards": "some", "before": True, "words": r"butterfly loc", "stores": r"chapel"},
+    {"ask": "did mk beauty supply ever have marley hair", "cards": "some", "before": True, "words": r"marley", "stores": r"^mk"},
+    {"ask": "who used to have freetress yanky twist 12 inch", "cards": "some", "before": True, "words": r"yanky"},
+    {"ask": "what did sora beauty shop have last time somebody looked", "cards": "some", "before": True, "stores": r"sora"},
+    {"ask": "how much was the 5x yanky twist at angie beauty plus in tucker", "cards": "some", "before": True, "words": r"yanky", "stores": r"angie", "priced": 1},
+    # Doesn't say "ever", so it has to notice that only older sightings fit.
+    {"ask": "i need the freetress equal pigtail girl ponytail", "cards": "some", "before": True, "words": r"pigtail girl"},
+    # Nothing on record isn't the same as "they never carried it".
+    {"ask": "has elite beauty supply in smyrna ever had bonnets", "cards": "any", "say": NOT_RECORDED, "dont_say": r"^(?!.*(doesn't|not) mean).*(don't|doesn't|didn't|never|hasn't) (carry|carried|sell|sold|stock)"},
+    # Plenty of recent ones, so older ones must stay out of it.
+    {"ask": "where can i get nu locs", "cards": "some", "words": r"nu locs"},
 ]

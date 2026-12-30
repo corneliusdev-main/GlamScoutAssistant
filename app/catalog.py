@@ -5,9 +5,13 @@ Three things matter here:
   Store    - a beauty supply store
   Sighting - "this pack was seen at this store, on this day, at this price"
 
+Sightings come in two groups. Recent ones are from the last 90 days. Older ones
+("before") are kept apart, because the pack may be long gone from that store.
+
 Everything is read-only and already public on glamscoutapp.com.
 """
 
+import logging
 import re
 import threading
 import time
@@ -16,6 +20,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import requests
+
+log = logging.getLogger("catalog")
 
 SUPABASE_URL = "https://keqtacowhagxjcdtgpvn.supabase.co"
 # The publishable key: made to be public, and it can only read public rows.
@@ -47,7 +53,8 @@ class Pack:
     length: str
     category: str
     extra_words: str  # fiber and attributes, only used for searching
-    colors: set = field(default_factory=set)
+    colors: set = field(default_factory=set)       # noted in the last 90 days
+    old_colors: set = field(default_factory=set)   # noted before that
 
     @property
     def title(self):
@@ -80,31 +87,46 @@ class Sighting:
     seen_at: datetime
     colors: list
     photo: str | None   # the end of the photo's web address
+    before: bool = False   # True when nobody has seen it there in the last 90 days
 
     @property
     def seen_on(self):
-        """The day in Atlanta, like "Dec 5"."""
+        """The day in Atlanta, like "Dec 5". Older sightings add the year."""
         day = self.seen_at.astimezone(ATLANTA)
-        return f"{day:%b} {day.day}"
+        return f"{day:%b} {day.day}, {day.year}" if self.before else f"{day:%b} {day.day}"
 
 
 class Catalog:
     """Every pack, store and sighting, with quick ways to look them up."""
 
-    def __init__(self, packs, stores, sightings):
-        self.sightings = sightings
+    def __init__(self, packs, stores, sightings, before):
+        self.sightings = sightings   # the last 90 days
+        self.before = before         # older than that
         self.packs = {pack.key: pack for pack in packs}
         self.stores = {store.key: store for store in stores}
-        self.sightings_of = {}   # pack key -> its sightings
-        self.sightings_at = {}   # store key -> its sightings
+        # A pack or store key -> its sightings. Every key starts with an empty list.
+        self.sightings_of = {key: [] for key in self.packs}
+        self.sightings_at = {key: [] for key in self.stores}
+        self.before_of = {key: [] for key in self.packs}
+        self.before_at = {key: [] for key in self.stores}
         for sighting in sightings:
-            self.sightings_of.setdefault(sighting.pack.key, []).append(sighting)
-            self.sightings_at.setdefault(sighting.store.key, []).append(sighting)
+            self.sightings_of[sighting.pack.key].append(sighting)
+            self.sightings_at[sighting.store.key].append(sighting)
+        for sighting in before:
+            self.before_of[sighting.pack.key].append(sighting)
+            self.before_at[sighting.store.key].append(sighting)
+
+    def find_sighting(self, pack, store):
+        """This pack at this store: the recent sighting, else the older one, else None."""
+        for sighting in self.sightings_of[pack.key] + self.before_of[pack.key]:
+            if sighting.store is store:
+                return sighting
+        return None
 
 
-def build_catalog(product_rows, store_rows, sighting_rows):
+def build_catalog(product_rows, store_rows, sighting_rows, before_rows=()):
     """Turns raw database rows into a Catalog. No internet needed, so it's easy to test."""
-    seen_products = {row["product_id"] for row in sighting_rows}
+    seen_products = {row["product_id"] for row in [*sighting_rows, *before_rows]}
 
     packs = {}
     for row in product_rows:
@@ -129,20 +151,29 @@ def build_catalog(product_rows, store_rows, sighting_rows):
             black_owned=bool(row.get("black_owned")), female_owned=bool(row.get("female_owned")),
         )
 
+    sightings = _build_sightings(sighting_rows, packs, stores)
+    before = _build_sightings(before_rows, packs, stores, before=True)
+    for sighting in sightings:
+        sighting.pack.colors.update(sighting.colors)
+    for sighting in before:
+        sighting.pack.old_colors.update(sighting.colors)
+    return Catalog(packs.values(), stores.values(), sightings, before)
+
+
+def _build_sightings(rows, packs, stores, before=False):
     sightings = []
-    for row in sighting_rows:
+    for row in rows:
         pack, store = packs.get(row["product_id"]), stores.get(row["store_id"])
         if not pack or not store:
             continue
-        colors = sorted({color.upper() for color in row.get("colors_seen") or []})
-        pack.colors.update(colors)
         price = row.get("price")
         sightings.append(Sighting(
             pack=pack, store=store, price=None if price is None else float(price),
-            seen_at=datetime.fromisoformat(row["last_seen_at"]), colors=colors,
-            photo=_photo_path(row.get("photo_url")),
+            seen_at=datetime.fromisoformat(row["last_seen_at"]),
+            colors=sorted({color.upper() for color in row.get("colors_seen") or []}),
+            photo=_photo_path(row.get("photo_url")), before=before,
         ))
-    return Catalog(packs.values(), stores.values(), sightings)
+    return sightings
 
 
 def _photo_path(url):
@@ -181,7 +212,18 @@ def fetch_catalog():
                                "black_owned,female_owned"),
         sighting_rows=_fetch_rows("current_availability?status=eq.available&order=store_id,product_id"
                                   "&select=product_id,store_id,price,last_seen_at,colors_seen,photo_url"),
+        before_rows=_fetch_older_rows(),
     )
+
+
+def _fetch_older_rows():
+    """Sightings from over 90 days ago. They're an extra, so the assistant works without them."""
+    try:
+        return _fetch_rows("seen_before?order=store_id,product_id"
+                           "&select=product_id,store_id,price,last_seen_at,colors_seen,photo_url")
+    except requests.RequestException as error:
+        log.warning("older sightings didn't load: %s", type(error).__name__)
+        return []
 
 
 _saved = None

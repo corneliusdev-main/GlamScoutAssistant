@@ -1,4 +1,4 @@
-from app.lookups import find_stores, search_packs, stores_with_pack
+from app.lookups import find_stores, pack_history, search_packs, stores_with_pack
 from app.search import parse
 
 
@@ -75,3 +75,45 @@ def test_find_stores(catalog):
     assert find_stores(catalog, name="tucker")["stores"][0]["kind"] == "salon"
     assert find_stores(catalog, black_owned=True)["total_found"] == 1
     assert find_stores(catalog, name="marietta")["stores"][0]["city"] == "Marietta"
+
+
+# Older sightings: over 90 days ago, and never mixed in with recent ones.
+
+def test_search_leaves_older_sightings_out_but_points_to_them(catalog):
+    result = search_packs(catalog, "yanky twist")
+    assert result["packs"] == [] and result["older_sightings"].startswith("2 from")
+    assert "older_sightings" not in search_packs(catalog, "ruwa")
+
+
+def test_an_older_price_never_counts(catalog):
+    # Ruwa was $2.99 in August, but the cheapest recent one is $5.99.
+    assert search_packs(catalog, "ruwa")["packs"][0]["lowest_price"] == 5.99
+    assert search_packs(catalog, "ruwa", max_price=3)["packs"] == []
+
+
+def test_an_older_color_is_only_found_in_the_history(catalog):
+    result = search_packs(catalog, "ruwa 613")
+    assert result["matches_every_word"] is False and result["older_sightings"].startswith("1 from")
+    assert pack_history(catalog, "ruwa 613")["sightings"][0]["name"] == "Tucker Beauty"
+
+
+def test_history_lists_recent_then_older(catalog):
+    sightings = pack_history(catalog, "ruwa")["sightings"]
+    assert [(s["name"], s["over_90_days_ago"]) for s in sightings] == [
+        ("Decatur Beauty", False), ("Marietta Beauty", False), ("Tucker Beauty", True)]
+    assert sightings[-1]["last_seen"] == "Aug 20, 2026"
+
+
+def test_history_at_one_store(catalog):
+    result = pack_history(catalog, "yanky twist", store="decatur beauty")
+    assert [(s["title"], s["price"]) for s in result["sightings"]] == [("Freetress Yanky Twist", 14.99)]
+    assert pack_history(catalog, store="tucker beauty")["total_found"] == 6
+
+    nothing = pack_history(catalog, "yanky twist", store="marietta beauty")
+    assert nothing["total_found"] == 0 and nothing["stores_checked"][0]["name"] == "Marietta Beauty"
+
+
+def test_history_needs_something_to_look_for(catalog):
+    assert "error" in pack_history(catalog)
+    assert "error" in pack_history(catalog, "ruwa", store="nowhere beauty")
+    assert "error" in pack_history(catalog, "ruwa", near="Buckhead")

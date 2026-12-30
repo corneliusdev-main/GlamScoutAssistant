@@ -3,6 +3,7 @@
   .venv/bin/python -m evals.run --check                  free: are the questions fair?
   .venv/bin/python -m evals.run claude-haiku-5-5          about 3 cents
   .venv/bin/python -m evals.run claude-sonnet-5-6 --new   only the 10 newer questions
+  .venv/bin/python -m evals.run claude-sonnet-5-6 --history   only the 8 about older sightings
 """
 
 import json
@@ -15,7 +16,7 @@ import anthropic
 
 from app import assistant
 from app.catalog import fetch_catalog
-from evals.questions import NEW_QUESTIONS, QUESTIONS
+from evals.questions import HISTORY_QUESTIONS, NEW_QUESTIONS, QUESTIONS
 from evals.score import example_answers, find_problems
 
 RESULTS = pathlib.Path(__file__).parent / "results"
@@ -66,7 +67,7 @@ def try_question(question, model, catalog, client):
 
 
 def check_questions(catalog):
-    for number, question in enumerate(QUESTIONS + NEW_QUESTIONS, 1):
+    for number, question in enumerate(QUESTIONS + NEW_QUESTIONS + HISTORY_QUESTIONS, 1):
         if question["cards"] == "some":
             examples = example_answers(question, catalog)
             mark = "ok " if examples else "BAD"
@@ -78,7 +79,11 @@ def main():
     if sys.argv[1:] == ["--check"]:
         return check_questions(catalog)
     model = sys.argv[1]
-    questions, name = (NEW_QUESTIONS, f"{model}-new") if "--new" in sys.argv else (QUESTIONS, model)
+    questions, name = QUESTIONS, model
+    if "--new" in sys.argv:
+        questions, name = NEW_QUESTIONS, f"{model}-new"
+    if "--history" in sys.argv:
+        questions, name = HISTORY_QUESTIONS, f"{model}-history"
     client = anthropic.Anthropic(timeout=60, max_retries=3)
     with ThreadPoolExecutor(AT_ONCE) as pool:
         results = list(pool.map(lambda q: try_question(q, model, catalog, client), questions))

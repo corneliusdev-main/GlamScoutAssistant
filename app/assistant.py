@@ -1,4 +1,4 @@
-"""Asks Claude a shopper's question and lets it use the three lookups.
+"""Asks Claude a shopper's question and lets it use the four lookups.
 
 How "tool use" works, step by step:
   1. We send Claude the question and a list of tools it may ask for.
@@ -38,6 +38,14 @@ has something in stock or available now, and never use the words "in stock".
 How to answer:
 - Finish your lookups before you answer. Never reply that you are about to check something.
 - If a search finds nothing, try once more with fewer words.
+- Every lookup covers the last 90 days, except pack_history, which also has older sightings. \
+Use it when the shopper asks if a store ever had something, or when a search result has an \
+older_sightings note and nothing recent fits. No note means there are none, so don't check.
+- Only show a pick marked over_90_days_ago when nothing recent answers the question, or when \
+the shopper asks about the past. Say it was seen a while back, may be gone, and to call the \
+store first. Its price is old, so it never counts toward a budget.
+- Having no record doesn't mean a store never carried something. Say we haven't recorded it \
+there, never that they don't carry it.
 - If the shopper names a neighborhood, use the closest city that the lookups list.
 - Colors are checked per store. If the color they want isn't in that store's colors_seen, \
 say the color wasn't noted there.
@@ -126,7 +134,19 @@ def build_tools(catalog):
         """
         return json.dumps(lookups.find_stores(catalog, near, name, black_owned))
 
-    return [search_packs, stores_with_pack, find_stores]
+    @beta_tool
+    def pack_history(words: str | None = None, store: str | None = None, near: str | None = None) -> str:
+        """Every sighting on record, newest first, including ones over 90 days old. For questions
+        like "did they ever have it" or "who used to have it". Give words, a store, or both.
+
+        Args:
+            words: Product words only, like "ruwa 24 inch". No places or prices.
+            store: Words from one store's name, and its city if there are several, like "chapel beauty decatur".
+            near: A metro Atlanta city or ZIP code. Only stores within 10 miles come back.
+        """
+        return json.dumps(lookups.pack_history(catalog, words, store, near))
+
+    return [search_packs, stores_with_pack, find_stores, pack_history]
 
 
 def ask(question, catalog, client, model=MODEL):
@@ -200,16 +220,16 @@ def build_cards(catalog, picks):
         pack, store = catalog.packs.get(pick["pack"]), catalog.stores.get(pick["store"])
         if (pick["pack"] and not pack) or (pick["store"] and not store) or not (pack or store):
             continue
-        card = {"pack": None, "store": None, "price": None, "last_seen": None, "photo": None}
+        card = {"pack": None, "store": None, "price": None, "last_seen": None, "before": False, "photo": None}
         if pack:
             card["pack"] = {"title": pack.title, "length": pack.length, "url": f"/p/{pack.id}"}
         if store:
             card["store"] = {"name": store.name, "city": store.city, "url": f"/s/{store.id}"}
         if pack and store:
-            sighting = next((s for s in catalog.sightings_of[pack.key] if s.store is store), None)
+            sighting = catalog.find_sighting(pack, store)
             if not sighting:
                 continue   # we have no record of this pack at this store
-            card["price"], card["last_seen"] = sighting.price, sighting.seen_on
+            card["price"], card["last_seen"], card["before"] = sighting.price, sighting.seen_on, sighting.before
             card["photo"] = f"/photo/thumb/{sighting.photo}" if sighting.photo else None
         if card not in cards:
             cards.append(card)

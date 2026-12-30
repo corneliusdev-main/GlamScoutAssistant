@@ -63,6 +63,13 @@ def test_made_up_picks_are_dropped(catalog):
     assert ask("french curl", catalog, claude)["cards"] == []
 
 
+def test_an_older_sighting_is_marked_on_its_card(catalog):
+    claude = PretendClaude(says("It was there a while back, so call first.", ("p7", "s1"), ("p1", "s1")))
+    older, recent = ask("yanky twist", catalog, claude)["cards"]
+    assert (older["before"], older["last_seen"]) == (True, "Aug 29, 2026")
+    assert (recent["before"], recent["last_seen"]) == (False, "Dec 5")
+
+
 @pytest.mark.parametrize("reply", ["It's in stock at Decatur Beauty!", "Only $3.50 at Decatur Beauty."])
 def test_claims_we_cannot_back_up_are_replaced(catalog, reply):
     assert ask("ruwa", catalog, PretendClaude(says(reply, ("p1", "s1"))))["reply"] == PLAIN_REPLY

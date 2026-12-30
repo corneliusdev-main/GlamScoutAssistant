@@ -91,13 +91,14 @@ def parse(text, filler=FILLER):
 class SearchWords:
     """A pack folded into words once, ready to compare with a search."""
 
-    def __init__(self, pack):
+    def __init__(self, pack, include_before):
         kind = CATEGORY_NAMES.get(pack.category, "More")
         if pack.category.startswith("wig_") and pack.category != "wig_care":
             kind += " wig"
         # The website leaves the length out when the name already says it.
         length = "" if pack.length and pack.length in pack.name else pack.length
-        other = " ".join([pack.brand, pack.line, kind, length, pack.extra_words, *sorted(pack.colors)])
+        colors = pack.colors | pack.old_colors if include_before else pack.colors
+        other = " ".join([pack.brand, pack.line, kind, length, pack.extra_words, *sorted(colors)])
         self.name = [_singular(word) for word in split_words(pack.name)]
         self.other = [_singular(word) for word in split_words(other)]
         # Crochet and loc packs sold as "Braid" (Freetress Braid Water Wave) are braiding
@@ -158,19 +159,22 @@ def _points(term, pack):
     return 0
 
 
-@lru_cache(maxsize=2)
-def _prepared(catalog):
-    return [(pack, SearchWords(pack)) for pack in catalog.packs.values()]
+@lru_cache(maxsize=4)
+def _prepared(catalog, include_before):
+    return [(pack, SearchWords(pack, include_before)) for pack in catalog.packs.values()
+            if include_before or catalog.sightings_of[pack.key]]
 
 
-def search(catalog, text):
+def search(catalog, text, include_before=False):
     """Returns (packs, exact), best first. When nothing answers every word,
-    it returns the packs that miss just one, with exact=False."""
+    it returns the packs that miss just one, with exact=False.
+
+    Only packs seen in the last 90 days count, unless include_before is True."""
     terms = parse(text)
     if not terms:
         return [], True
     scored = []
-    for pack, words in _prepared(catalog):
+    for pack, words in _prepared(catalog, include_before):
         each = [_points(term, words) for term in terms]
         hits = sum(1 for points in each if points)
         scored.append((hits, sum(each), len(catalog.sightings_of[pack.key]), pack))

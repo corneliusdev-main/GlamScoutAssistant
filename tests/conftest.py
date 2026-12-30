@@ -31,6 +31,7 @@ def catalog():
             product("spray", "Braid Sheen Spray", "hair_care", brand="African Pride"),
             product("lace", "Glueless Lace Wig", "wig_lace_front"),
             product("never", "Never Seen Wig", "wig_other"),
+            product("yanky", "Yanky Twist", "crochet", '12"', brand="Freetress"),
         ],
         store_rows=[
             store("dec", "Decatur Beauty (Decatur)", "Decatur", 33.774, -84.296, "30030", black_owned=True),
@@ -46,5 +47,10 @@ def catalog():
             seen("wave", "tuc", 7.99, "2026-12-02"),
             seen("spray", "tuc", 4.99, "2026-12-02"),
             seen("lace", "tuc", 64.99, "2026-12-02"),
+        ],
+        before_rows=[   # over 90 days ago
+            seen("yanky", "dec", 14.99, "2026-08-29", ["PURPLE"]),
+            seen("yanky", "tuc", None, "2026-08-20"),
+            seen("ruwa", "tuc", 2.99, "2026-08-20", ["613"]),
         ],
     )

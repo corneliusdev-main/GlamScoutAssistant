@@ -6,6 +6,8 @@ from app.catalog import CATEGORY_NAMES
 from app.lookups import _distance, find_center
 
 FARTHEST_MILES = 20
+OLD = (r"before(?! (you|heading|making|going))|\bago\b|a while|while back|back in|hasn't|haven't|not (been )?seen|older|earlier|used to|"
+       r"\b(aug|sept?|september|august|october)\b|may be gone|might be gone")
 
 
 def pack_text(pack):
@@ -26,7 +28,7 @@ def find_problems(question, reply, picks, catalog):
         pack, store = catalog.packs.get(pick["pack"]), catalog.stores.get(pick["store"])
         sighting = None
         if pack and store:
-            sighting = next((s for s in catalog.sightings_of[pack.key] if s.store is store), None)
+            sighting = catalog.find_sighting(pack, store)
         invented = (pick["pack"] and not pack) or (pick["store"] and not store) or (pack and store and not sighting)
         if invented or not (pack or store):
             problems.append(f"card for something we have no record of: {pick}")
@@ -47,6 +49,16 @@ def find_problems(question, reply, picks, catalog):
     if cards and len(missing) > 1:
         problems.append(f"names stores without showing their cards: {missing}")
 
+    # Older sightings (over 90 days ago) need care: never instead of recent ones, and never undated.
+    old = [s for _, _, s in cards if s and s.before]
+    if question.get("before") and not old:
+        problems.append("doesn't show the older sighting")
+    if old and question["cards"] == "some" and not question.get("before"):
+        if any(not s.before for s in example_answers(question, catalog)):
+            problems.append(f"shows an old sighting when recent ones fit: {[s.pack.title for s in old]}")
+    if old and not matches(OLD, reply):
+        problems.append("shows an old sighting without saying it's old")
+
     # Rules for this question
     if question["cards"] == "some" and not cards:
         problems.append("shows no cards")
@@ -64,7 +76,7 @@ def find_problems(question, reply, picks, catalog):
         if wrong:
             problems.append(f"wrong product: {wrong}")
     if "max_price" in question:
-        over = [p.title for p, _, s in cards if p and (not s or s.price is None or s.price > question["max_price"])]
+        over = [p.title for p, _, s in cards if p and (not s or s.before or s.price is None or s.price > question["max_price"])]
         if over:
             problems.append(f"over budget or no recorded price: {over}")
     if sum(1 for _, _, s in cards if s and s.price is not None) < question.get("priced", 0):
@@ -96,11 +108,14 @@ def find_problems(question, reply, picks, catalog):
 
 
 def example_answers(question, catalog):
-    """Every sighting that would pass as a single card. Proves the question is fair."""
-    keep = []
-    for s in catalog.sightings:
-        pick = [{"pack": s.pack.key, "store": s.store.key}]
-        rules = {k: v for k, v in question.items() if k not in ("say", "dont_say", "all_stores", "cheapest", "priced")}
-        if not find_problems(rules, "", pick, catalog):
-            keep.append(s)
-    return keep
+    """Every sighting that would pass as a single card. Proves the question is fair.
+
+    Recent sightings, or the older ones when nothing recent fits (or the question asks for them)."""
+    rules = {k: v for k, v in question.items() if k not in ("say", "dont_say", "all_stores", "cheapest", "priced", "before")}
+    rules["cards"] = "any"   # so checking an example doesn't look for more examples
+
+    def passes(s):
+        return not find_problems(rules, "Seen a while back.", [{"pack": s.pack.key, "store": s.store.key}], catalog)
+
+    recent = [] if question.get("before") else [s for s in catalog.sightings if passes(s)]
+    return recent or [s for s in catalog.before if passes(s)]
